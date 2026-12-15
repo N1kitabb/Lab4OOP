@@ -1,47 +1,111 @@
 package com.example.demo.bot;
+
+import com.example.demo.model.Lesson;
+import com.example.demo.service.ScheduleService;
 import org.springframework.stereotype.Component;
+
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.temporal.WeekFields;
+import java.util.List;
 
 @Component
 public class CommandHandler {
+    private static final int DAYS_IN_WEEK = 7;
+    private static final int SUNDAY_INDEX = 6;
+    private static final int ODD_WEEK = 1;
+    private static final int EVEN_WEEK = 2;
+    private final ScheduleService scheduleService;
 
-    public String handle(String messageText, Long chatId) {
-        if (messageText.equals("/start")) {
-            return "Привет! Я бот расписания ЛЭТИ.\n" +
-                    "Доступные команды:\n" +
-                    "/near_lesson <ГРУППА> - ближайшее занятие\n" +
-                    "/tomorrow <ГРУППА> - расписание на завтра\n" +
-                    "/all <ЧЕТ/НЕЧЕТ> <ГРУППА> - расписание на неделю";
+    public CommandHandler(ScheduleService scheduleService) {
+        this.scheduleService = scheduleService;
+    }
+
+    public String handle(String messageText) {
+        String[] parts = messageText.split("\\s+");
+        String command = parts[0].toLowerCase();
+
+        if (command.equals("/start")) {
+            return "Расписание ЛЭТИ.\n" +
+                    "Команды:\n" +
+                    "/near_lesson <ГРУППА> — ближайшая пара\n" +
+                    "/tomorrow <ГРУППА> — на завтра\n" +
+                    "/all <ГРУППА> — на неделю";
         }
 
-        else if (messageText.startsWith("/near_lesson")) {
-            // Извлекаем группу (все, что после команды)
-            String group = messageText.replace("/near_lesson", "").trim();
-            if (group.isEmpty()) {
-                return "Пожалуйста, укажите номер группы. Пример: /near_lesson 5351";
+        try {
+            if (parts.length >= 2 && !scheduleService.groupExists(parts[1])) {
+                return "Группа " + parts[1] + " не найдена в расписании.";
             }
-            return "Ближайшее занятие для группы " + group + " (Функционал в разработке)";
-        }
 
-        else if (messageText.startsWith("/tomorrow")) {
-            String group = messageText.replace("/tomorrow", "").trim();
-            if (group.isEmpty()) {
-                return "Пожалуйста, укажите номер группы. Пример: /tomorrow 5351";
+            int weekOfYear = LocalDate.now().get(WeekFields.ISO.weekOfWeekBasedYear());
+            int currentWeekType = (weekOfYear % 2 == 0) ? EVEN_WEEK : ODD_WEEK;
+
+            if (command.equals("/near_lesson")) {
+                if (parts.length < 2) return "Укажите группу. Пример: /near_lesson 5351";
+                String group = parts[1];
+                int today = LocalDate.now().getDayOfWeek().getValue() - 1;
+                if (today == SUNDAY_INDEX) today = 0;
+
+                List<Lesson> lessons = scheduleService.getLessonsForDay(group, today, currentWeekType);
+                LocalTime now = LocalTime.now();
+                Lesson nearest = null;
+                for (Lesson l : lessons) {
+                    try {
+                        String startTimeStr = l.getTime().split("-")[0];
+                        LocalTime startTime = LocalTime.parse(startTimeStr);
+                        if (startTime.isAfter(now)) {
+                            nearest = l;
+                            break;
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+
+                if (nearest == null) {
+                    return "На сегодня пар больше нет (или группа не найдена).";
+                }
+                return "Ближайшая пара для группы " + group + ":\n  " + nearest.toString();
             }
-            return "Расписание на завтра для группы " + group + " (Функционал в разработке)";
-        }
 
-        else if (messageText.startsWith("/all")) {
-            String[] args = messageText.split(" ");
-            if (args.length < 3) {
-                return "Пожалуйста, укажите четность и номер группы. Пример: /all even 5351";
+            if (command.equals("/tomorrow")) {
+                if (parts.length < 2) return "Укажите группу. Пример: /tomorrow 5351";
+                String group = parts[1];
+                int tomorrow = LocalDate.now().plusDays(1).getDayOfWeek().getValue() - 1;
+                if (tomorrow == SUNDAY_INDEX) tomorrow = 0;
+
+                List<Lesson> lessons = scheduleService.getLessonsForDay(group, tomorrow, currentWeekType);
+                if (lessons.isEmpty()) return "Нет занятий.";
+                return formatLessons("Расписание на завтра для группы " + group, lessons);
             }
-            String week = args[1];
-            String group = args[2];
-            return "Расписание на неделю (" + week + ") для группы " + group + " (Функционал в разработке)";
+
+            if (command.equals("/all")) {
+                if (parts.length < 2) return "Укажите группу. Пример: /all 5351";
+                String group = parts[1];
+                StringBuilder sb = new StringBuilder("Расписание на неделю для " + group + ":\n\n");
+                String[] dayNames = {"Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"};
+
+                for (int i = 0; i < DAYS_IN_WEEK; i++) {
+                    List<Lesson> lessons = scheduleService.getLessonsForDay(group, i, currentWeekType);
+                    sb.append(dayNames[i]).append(":\n");
+                    if (lessons.isEmpty()) sb.append("  - Нет занятий\n");
+                    else sb.append(formatLessons("", lessons)).append("\n");
+                }
+                return sb.toString();
+            }
+        } catch (Exception e) {
+            return "Ошибка при запросе к API: " + e.getMessage();
         }
 
-        else {
-            return "Неизвестная команда. Напишите /start для списка команд.";
+        return "Неизвестная команда. Напишите /start.";
+    }
+
+    private String formatLessons(String header, List<Lesson> lessons) {
+        StringBuilder sb = new StringBuilder();
+        if (!header.isEmpty()) sb.append(header).append(":\n");
+        for (Lesson l : lessons) {
+            sb.append("  ").append(l.toString()).append("\n");
         }
+        return sb.toString();
     }
 }

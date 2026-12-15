@@ -38,8 +38,7 @@ public class TelegramBot extends TelegramLongPollingBot {
             String messageText = update.getMessage().getText();
             Long chatId = update.getMessage().getChatId();
 
-            String response = commandHandler.handle(messageText, chatId);
-
+            String response = commandHandler.handle(messageText);
             sendMessage(chatId, response);
         }
     }

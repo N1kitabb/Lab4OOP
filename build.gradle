@@ -18,8 +18,9 @@ repositories {
 }
 
 dependencies {
-	implementation 'org.telegram:telegrambots-spring-boot-starter:6.9.7.1'
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+	implementation 'org.telegram:telegrambots-spring-boot-starter:6.9.7.1'
+	implementation 'com.google.code.gson:gson:2.10.1'
 	compileOnly 'org.projectlombok:lombok'
 	annotationProcessor 'org.projectlombok:lombok'
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
