@@ -16,6 +16,7 @@ public class Lesson {
     }
 
     public String getTime() { return time; }
+
     @Override
     public String toString() {
         String roomPart = (room != null && !room.isEmpty()) ? "ауд. " + room : "ауд. не указана";
