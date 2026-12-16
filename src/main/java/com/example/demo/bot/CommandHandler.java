@@ -26,24 +26,36 @@ public class CommandHandler {
         String command = parts[0].toLowerCase();
 
         if (command.equals("/start")) {
-            return "Расписание ЛЭТИ.\n" +
+            return "Привет! Я бот расписания ЛЭТИ.\n" +
                     "Команды:\n" +
                     "/near_lesson <ГРУППА> — ближайшая пара\n" +
                     "/tomorrow <ГРУППА> — на завтра\n" +
                     "/all <ГРУППА> — на неделю";
         }
 
+        boolean isKnownCommand = command.equals("/near_lesson")
+                || command.equals("/tomorrow")
+                || command.equals("/all");
+
+        if (!isKnownCommand) {
+            return "Неизвестная команда. Напишите /start.";
+        }
+
+        if (parts.length < 2) {
+            return "Укажите группу. Пример: " + command + " 5351";
+        }
+
         try {
-            if (parts.length >= 2 && !scheduleService.groupExists(parts[1])) {
-                return "Группа " + parts[1] + " не найдена в расписании.";
+            String group = parts[1];
+
+            if (!scheduleService.groupExists(group)) {
+                return "Группа " + group + " не найдена в расписании.";
             }
 
             int weekOfYear = LocalDate.now().get(WeekFields.ISO.weekOfWeekBasedYear());
             int currentWeekType = (weekOfYear % 2 == 0) ? EVEN_WEEK : ODD_WEEK;
 
             if (command.equals("/near_lesson")) {
-                if (parts.length < 2) return "Укажите группу. Пример: /near_lesson 5351";
-                String group = parts[1];
                 int today = LocalDate.now().getDayOfWeek().getValue() - 1;
                 if (today == SUNDAY_INDEX) today = 0;
 
@@ -69,8 +81,6 @@ public class CommandHandler {
             }
 
             if (command.equals("/tomorrow")) {
-                if (parts.length < 2) return "Укажите группу. Пример: /tomorrow 5351";
-                String group = parts[1];
                 int tomorrow = LocalDate.now().plusDays(1).getDayOfWeek().getValue() - 1;
                 if (tomorrow == SUNDAY_INDEX) tomorrow = 0;
 
@@ -80,15 +90,13 @@ public class CommandHandler {
             }
 
             if (command.equals("/all")) {
-                if (parts.length < 2) return "Укажите группу. Пример: /all 5351";
-                String group = parts[1];
                 StringBuilder sb = new StringBuilder("Расписание на неделю для " + group + ":\n\n");
                 String[] dayNames = {"Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"};
 
                 for (int i = 0; i < DAYS_IN_WEEK; i++) {
                     List<Lesson> lessons = scheduleService.getLessonsForDay(group, i, currentWeekType);
                     sb.append(dayNames[i]).append(":\n");
-                    if (lessons.isEmpty()) sb.append("  - Нет занятий\n");
+                    if (lessons.isEmpty()) sb.append("  — Нет занятий\n");
                     else sb.append(formatLessons("", lessons)).append("\n");
                 }
                 return sb.toString();
